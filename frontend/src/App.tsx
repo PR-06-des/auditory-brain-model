@@ -1,9 +1,11 @@
 import Header from "./components/Header";
 import Toolbar from "./components/Toolbar";
 import ControlPanel from "./components/ControlPanel";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { TimingParameters } from "./components/controls/TimingControls";
-import { calculateScalpPotentials, channels } from "./utils/eeg"; // Import EEG utilities for side effects (e.g., extending Math object)
+import { calculateScalpPotentials } from "./utils/eeg"; // Import EEG utilities for side effects (e.g., extending Math object)
+import BrainViewer from "./components/viewport/BrainViewer";
+import type { DisplaySettings } from "./components/controls/DisplayControls";
 
 import type {
   Hemisphere,
@@ -19,11 +21,16 @@ function App() {
     peak: 100,
     width: 50,
   });
-  const potentials = calculateScalpPotentials(
-    amplitude,
-    orientation,
-    hemisphere,
+  const potentials = useMemo(
+    () => calculateScalpPotentials(amplitude, orientation, hemisphere),
+    [amplitude, orientation, hemisphere],
   );
+  const [display, setDisplay] = useState<DisplaySettings>({
+    mode: "Solid",
+    opacity: 1,
+    showBounds: true,
+    showGizmo: true,
+  });
 
   return (
     <div className="grid h-screen grid-cols-[56px_1fr_320px] grid-rows-[56px_1fr_240px] bg-zinc-950 text-zinc-200">
@@ -31,21 +38,12 @@ function App() {
 
       <Toolbar />
 
-      <main className="col-start-2 row-start-2 flex items-center justify-center bg-black">
-        <div className="flex flex-col gap-3 font-mono text-sm">
-          <p>Hemisphere: {hemisphere}</p>
-          <p>Orientation: {orientation}</p>
-          <p>Amplitude: {amplitude.toFixed(1)} nA·m</p>
-
-          <p className="text-blue-400">
-            T7: {potentials[channels.indexOf("T7")].toFixed(4)} µV
-          </p>
-
-          <p className="text-blue-400">
-            T8: {potentials[channels.indexOf("T8")].toFixed(4)} µV
-          </p>
-        </div>
-      </main>
+      <BrainViewer
+        display={display}
+        hemisphere={hemisphere}
+        orientation={orientation}
+        amplitude={amplitude}
+      />
 
       <ControlPanel
         hemisphere={hemisphere}
@@ -57,6 +55,8 @@ function App() {
         timing={timing}
         onTimingChange={setTiming}
         potentials={potentials}
+        display={display}
+        onDisplayChange={setDisplay}
       />
 
       <section className="col-start-2 row-start-3 bg-zinc-900 border-t border-zinc-800">

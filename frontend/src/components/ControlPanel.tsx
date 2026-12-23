@@ -9,6 +9,10 @@ import TimingControls, {
 } from "./controls/TimingControls";
 import ScalpMap from "./ScalpMap";
 
+import DisplayControls, {
+  type DisplaySettings,
+} from "./controls/DisplayControls";
+
 interface ControlPanelProps extends TimingControlsProps {
   hemisphere: Hemisphere;
   onHemisphereChange: (value: Hemisphere) => void;
@@ -17,6 +21,8 @@ interface ControlPanelProps extends TimingControlsProps {
   amplitude: number;
   onAmplitudeChange: (value: number) => void;
   potentials: number[];
+  display: DisplaySettings;
+  onDisplayChange: (value: DisplaySettings) => void;
 }
 
 function ControlPanel({
@@ -29,6 +35,8 @@ function ControlPanel({
   timing,
   onTimingChange,
   potentials,
+  display,
+  onDisplayChange,
 }: ControlPanelProps) {
   return (
     <aside className="col-start-3 row-start-2 row-span-2 overflow-y-auto border-l border-zinc-800 bg-zinc-900">
@@ -49,7 +57,7 @@ function ControlPanel({
       </CollapsibleSection>
 
       <CollapsibleSection title="Display" defaultOpen={false}>
-        <p>Display settings</p>
+        <DisplayControls display={display} onDisplayChange={onDisplayChange} />
       </CollapsibleSection>
 
       <CollapsibleSection title="Model" defaultOpen={false}>
