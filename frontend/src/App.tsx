@@ -1,3 +1,4 @@
+import WaveformViewer from "./components/WaveformViewer";
 import Header from "./components/Header";
 import Toolbar from "./components/Toolbar";
 import ControlPanel from "./components/ControlPanel";
@@ -16,10 +17,11 @@ function App() {
   const [hemisphere, setHemisphere] = useState<Hemisphere>("Both");
   const [orientation, setOrientation] = useState<Orientation>("Y");
   const [amplitude, setAmplitude] = useState<number>(1);
+  const [currentTime, setCurrentTime] = useState(100);
   const [timing, setTiming] = useState<TimingParameters>({
     onset: 0,
     peak: 100,
-    width: 50,
+    width: 15,
   });
   const potentials = useMemo(
     () => calculateScalpPotentials(amplitude, orientation, hemisphere),
@@ -33,7 +35,7 @@ function App() {
   });
 
   return (
-    <div className="grid h-screen grid-cols-[56px_1fr_320px] grid-rows-[56px_1fr_240px] bg-zinc-950 text-zinc-200">
+    <div className="grid h-screen grid-cols-[56px_1fr_320px] grid-rows-[56px_1fr_280px] bg-zinc-950 text-zinc-200">
       <Header />
 
       <Toolbar />
@@ -59,8 +61,13 @@ function App() {
         onDisplayChange={setDisplay}
       />
 
-      <section className="col-start-2 row-start-3 bg-zinc-900 border-t border-zinc-800">
-        Waveform Viewer
+      <section className="col-start-2 row-start-3 min-w-0 bg-zinc-900 border-t border-zinc-800">
+        <WaveformViewer
+          potentials={potentials}
+          timing={timing}
+          currentTime={currentTime}
+          onTimeChange={setCurrentTime}
+        />
       </section>
     </div>
   );
