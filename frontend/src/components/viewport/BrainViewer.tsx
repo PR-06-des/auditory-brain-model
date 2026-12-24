@@ -1,18 +1,30 @@
-import { Suspense } from "react";
-import { Canvas, useLoader } from "@react-three/fiber";
+import { Canvas } from "@react-three/fiber";
 import { OrbitControls, GizmoHelper, GizmoViewport } from "@react-three/drei";
-import * as THREE from "three";
-import type { Hemisphere, Orientation } from "../controls/SourceControls";
-import type { DisplaySettings } from "../controls/DisplayControls";
+
 import BrainBounds from "./BrainBounds";
 import BrainMesh from "./BrainMesh";
-import DipoleArrow from "./DipoleArrow";
+import { Suspense, useState, useMemo } from "react";
+import type { Hemisphere } from "../controls/SourceControls";
+import type { DisplaySettings } from "../controls/DisplayControls";
 
-interface BrainViewerProps {
-  display: DisplaySettings;
+import DipoleArrow from "./DipoleArrow";
+import { useLoader } from "@react-three/fiber";
+import * as THREE from "three";
+import type { Orientation } from "../controls/SourceControls";
+
+import ScalpMesh from "./ScalpMesh";
+import ElectrodeMontage from "./ElectrodeMontage";
+import type { ChannelSelectionProps } from "../../utils/channelSelection";
+
+import { CameraMenu, CameraPreset, type CameraRequest } from "./CameraMenu";
+interface DipoleProps {
   hemisphere: Hemisphere;
-  orientation: Orientation;
-  amplitude: number;
+  left: { orientation: Orientation; amplitude: number };
+  right: { orientation: Orientation; amplitude: number };
+}
+interface BrainViewerProps extends DipoleProps, ChannelSelectionProps {
+  display: DisplaySettings;
+  voltages: number[];
 }
 
 interface DipoleData {
@@ -31,44 +43,62 @@ interface DipoleData {
 }
 
 const dipoleLoader = new THREE.FileLoader<DipoleData>();
+
 dipoleLoader.setResponseType("json");
 
-function AuditoryDipoles({
-  hemisphere,
-  orientation,
-  amplitude,
-}: Omit<BrainViewerProps, "display">) {
+function AuditoryDipoles({ hemisphere, left, right }: DipoleProps) {
   const dipoles = useLoader(dipoleLoader, "/models/auditory_dipoles.json");
 
   return (
     <>
       {(hemisphere === "Both" || hemisphere === "Left") && (
-        <DipoleArrow
-          position={dipoles.left.position}
-          orientation={orientation}
-          amplitude={amplitude}
-        />
+        <DipoleArrow position={dipoles.left.position} {...left} />
       )}
       {(hemisphere === "Both" || hemisphere === "Right") && (
-        <DipoleArrow
-          position={dipoles.right.position}
-          orientation={orientation}
-          amplitude={amplitude}
-        />
+        <DipoleArrow position={dipoles.right.position} {...right} />
       )}
     </>
   );
 }
 
 function BrainViewer({
+  selectedChannels,
+  onToggleChannel,
   display,
   hemisphere,
-  orientation,
-  amplitude,
+  left,
+  right,
+  voltages,
 }: BrainViewerProps) {
+  const [request, choose] = useState<CameraRequest>({ view: "Reset" });
+  const { clip, offset, flip } = display;
+  const planes = useMemo(() => {
+    if (clip === "Off") return [];
+    // Head metres -> world: (14x, 14z - .79, -14y + .19).
+    const normal =
+      clip === "Sagittal"
+        ? new THREE.Vector3(1, 0, 0)
+        : clip === "Coronal"
+          ? new THREE.Vector3(0, 0, -1)
+          : new THREE.Vector3(0, 1, 0);
+    const constant =
+      -normal.dot(new THREE.Vector3(0, -0.79, 0.19)) - offset * 0.014;
+    const plane = new THREE.Plane(normal, constant);
+    return [flip ? plane.negate() : plane];
+  }, [clip, offset, flip]);
   return (
-    <main className="col-start-2 row-start-2 min-h-0 min-w-0">
-      <Canvas camera={{ position: [4, 3, 5], fov: 45 }}>
+    <main
+      id="viewport"
+      className="relative col-start-2 row-start-2 min-h-0 min-w-0"
+    >
+      <CameraMenu choose={choose} />
+      <Canvas
+        gl={{ preserveDrawingBuffer: true }}
+        onCreated={({ gl }) => {
+          gl.localClippingEnabled = true;
+        }}
+        camera={{ position: [4, 3, 5], fov: 45 }}
+      >
         <color attach="background" args={["#101114"]} />
 
         {/* Ambient lighting */}
@@ -103,20 +133,40 @@ function BrainViewer({
           >
             <BrainBounds visible={display.showBounds}>
               <BrainMesh
+                planes={planes}
                 hemisphere="lh"
                 display={display}
                 showHighlight={hemisphere === "Both" || hemisphere === "Left"}
               />
               <BrainMesh
+                planes={planes}
                 hemisphere="rh"
                 display={display}
                 showHighlight={hemisphere === "Both" || hemisphere === "Right"}
               />
             </BrainBounds>
+            {display.showScalp && (
+              <Suspense fallback={null}>
+                <ScalpMesh
+                  planes={planes}
+                  opacity={display.scalpOpacity}
+                  voltages={display.heatmap ? voltages : undefined}
+                />
+              </Suspense>
+            )}
+            {display.showElectrodes && (
+              <ElectrodeMontage
+                voltages={voltages}
+                colorByVoltage={display.voltageColors}
+                showLabels={display.showElectrodeLabels}
+                selectedChannels={selectedChannels}
+                onToggleChannel={onToggleChannel}
+              />
+            )}
             <AuditoryDipoles
               hemisphere={hemisphere}
-              orientation={orientation}
-              amplitude={amplitude}
+              left={left}
+              right={right}
             />
           </group>
         </Suspense>
@@ -129,6 +179,7 @@ function BrainViewer({
             />
           </GizmoHelper>
         )}
+        <CameraPreset request={request} />
         <OrbitControls
           makeDefault
           enableDamping

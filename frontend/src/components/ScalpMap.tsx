@@ -1,18 +1,33 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  channelColors,
+  type ChannelSelectionProps,
+} from "../utils/channelSelection";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import electrodePositions from "../data/electrode_positions.json";
 import { channels } from "../utils/eeg";
-import { voltageFade, voltageLimit, voltageToColor } from "../utils/voltageColour";
+import {
+  voltageFade,
+  voltageLimit,
+  voltageToColor,
+} from "../utils/voltageColour";
 
 import { interpolateVoltage } from "../utils/interpolation";
 
-interface ScalpMapProps {
+interface ScalpMapProps extends ChannelSelectionProps {
   potentials: number[];
 }
 
-function ScalpMap({ potentials }: ScalpMapProps) {
+const mapSize = 300;
+
+function ScalpMap({
+  potentials,
+
+  selectedChannels,
+  onToggleChannel,
+}: ScalpMapProps) {
   const [selectedChannel, setSelectedChannel] = useState("T7");
   const selectedVoltage = potentials[channels.indexOf(selectedChannel)];
-  const center = 150;
+  const center = mapSize / 2;
   const radius = 120;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -22,48 +37,59 @@ function ScalpMap({ potentials }: ScalpMapProps) {
   const scale = (radius - 8) / maxDistance;
 
   const electrodes = useMemo(
-    () => Object.entries(electrodePositions).map(([name, position]) => ({
-      name,
-      x: center + position.x * scale,
-      y: center - position.y * scale,
-      voltage: potentials[channels.indexOf(name)],
-    })),
-    [potentials, scale],
+    () =>
+      Object.entries(electrodePositions).map(([name, position]) => ({
+        name,
+        x: center + position.x * scale,
+        y: center - position.y * scale,
+        voltage: potentials[channels.indexOf(name)],
+      })),
+    [potentials, scale, center],
   );
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-
-    // Use the SVG coordinate system and leave pixels outside the head transparent.
-    const frame = ctx.createImageData(canvas.width, canvas.height);
-    for (let y = 0; y < canvas.height; y++) {
-      for (let x = 0; x < canvas.width; x++) {
+  // Interpolate the current sample, including independent sources and noise.
+  const field = useMemo(() => {
+    const values = new Float64Array(mapSize * mapSize).fill(NaN);
+    for (let y = 0; y < mapSize; y++) {
+      for (let x = 0; x < mapSize; x++) {
         const dx = x + 0.5 - center;
         const dy = y + 0.5 - center;
         if (dx * dx + dy * dy > radius * radius) continue;
-
-        const voltage = interpolateVoltage(x + 0.5, y + 0.5, electrodes);
-        const fade = voltageFade(voltage);
-        const offset = (y * canvas.width + x) * 4;
-        // Write red, green, blue and opacity directly, then paint once per frame.
-        frame.data[offset] = voltage >= 0 ? 255 : fade;
-        frame.data[offset + 1] = fade;
-        frame.data[offset + 2] = voltage < 0 ? 255 : fade;
-        frame.data[offset + 3] = 255;
+        values[y * mapSize + x] = interpolateVoltage(
+          x + 0.5,
+          y + 0.5,
+          electrodes,
+        );
       }
     }
+    return values;
+  }, [center, electrodes]);
+
+  useLayoutEffect(() => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (!ctx) return;
+
+    const frame = ctx.createImageData(mapSize, mapSize);
+    for (let i = 0; i < field.length; i++) {
+      if (Number.isNaN(field[i])) continue;
+      const voltage = field[i];
+      const fade = voltageFade(voltage);
+      const offset = i * 4;
+      frame.data[offset] = voltage >= 0 ? 255 : fade;
+      frame.data[offset + 1] = fade;
+      frame.data[offset + 2] = voltage < 0 ? 255 : fade;
+      frame.data[offset + 3] = 255;
+    }
     ctx.putImageData(frame, 0, 0);
-  }, [electrodes]);
+  }, [field]);
 
   return (
     <div className="flex flex-col items-center justify-center p-4">
       <div className="relative aspect-square w-full max-w-sm">
         <canvas
           ref={canvasRef}
-          width={300}
-          height={300}
+          width={mapSize}
+          height={mapSize}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
@@ -101,21 +127,48 @@ function ScalpMap({ potentials }: ScalpMapProps) {
           />
           {/* EEG electrodes */}
           {electrodes.map(({ name, x, y, voltage }) => {
+            const visible = selectedChannels.includes(name);
+
             return (
               <g
                 key={name}
-                className="cursor-crosshair"
+                className="cursor-pointer"
+                role="button"
+                aria-label={`Show ${name} waveform`}
+                aria-pressed={visible}
+                tabIndex={0}
+                onFocus={() => setSelectedChannel(name)}
                 onPointerEnter={() => setSelectedChannel(name)}
-                onClick={() => setSelectedChannel(name)}
+                onClick={() => {
+                  setSelectedChannel(name);
+                  onToggleChannel(name);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    if (!event.repeat) onToggleChannel(name);
+                  }
+                }}
               >
                 <title>
                   {name}: {voltage.toFixed(4)} µV
                 </title>
                 <circle cx={x} cy={y} r={8} fill="transparent" />
+                {visible && (
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={6.5}
+                    fill={channelColors[name]}
+                    stroke="#18181b"
+                    strokeWidth={1.5}
+                    pointerEvents="none"
+                  />
+                )}
                 <circle
                   cx={x}
                   cy={y}
-                  r={selectedChannel === name ? 5 : 3}
+                  r={visible ? 3 : selectedChannel === name ? 5 : 3}
                   fill={voltageToColor(voltage)}
                   stroke={selectedChannel === name ? "#09090b" : "#52525b"}
                   pointerEvents="none"
@@ -146,6 +199,15 @@ function ScalpMap({ potentials }: ScalpMapProps) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="cursor-pointer rounded px-2 py-1 text-blue-400 hover:bg-zinc-800"
+          onClick={() => onToggleChannel(selectedChannel)}
+        >
+          {selectedChannels.includes(selectedChannel)
+            ? "Hide trace"
+            : "Show trace"}
+        </button>
         <output className="font-mono text-blue-400">
           {selectedVoltage.toFixed(4)} µV
         </output>

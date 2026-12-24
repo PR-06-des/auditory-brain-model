@@ -7,21 +7,24 @@ interface BrainMeshProps {
   hemisphere: "lh" | "rh";
   display: DisplaySettings;
   showHighlight: boolean;
+  planes: THREE.Plane[];
 }
 
 const binaryLoader = new THREE.FileLoader<ArrayBuffer>();
 
 binaryLoader.setResponseType("arraybuffer");
 
-function BrainMesh({ hemisphere, display, showHighlight }: BrainMeshProps) {
-  const [positionBuffer, indexBuffer, hgIndexBuffer] = useLoader(
-    binaryLoader,
-    [
-      `/models/${hemisphere}_positions.bin`,
-      `/models/${hemisphere}_indices.bin`,
-      `/models/${hemisphere}_hg_indices.bin`,
-    ],
-  );
+function BrainMesh({
+  hemisphere,
+  display,
+  showHighlight,
+  planes,
+}: BrainMeshProps) {
+  const [positionBuffer, indexBuffer, hgIndexBuffer] = useLoader(binaryLoader, [
+    `/models/${hemisphere}_positions.bin`,
+    `/models/${hemisphere}_indices.bin`,
+    `/models/${hemisphere}_hg_indices.bin`,
+  ]);
 
   const geometry = useMemo(() => {
     const positions = new Float32Array(positionBuffer);
@@ -68,6 +71,7 @@ function BrainMesh({ hemisphere, display, showHighlight }: BrainMeshProps) {
       {/* Both hemispheres write depth before either blends its visible surface. */}
       <mesh ref={depthMesh} geometry={geometry} renderOrder={-1}>
         <meshBasicMaterial
+          clippingPlanes={planes}
           wireframe={isWireframe}
           transparent
           colorWrite={false}
@@ -76,6 +80,7 @@ function BrainMesh({ hemisphere, display, showHighlight }: BrainMeshProps) {
       </mesh>
       <mesh geometry={geometry}>
         <meshStandardMaterial
+          clippingPlanes={planes}
           ref={material}
           color={isXRay ? "#93c5fd" : "#aeb3bd"}
           roughness={0.72}
@@ -89,6 +94,7 @@ function BrainMesh({ hemisphere, display, showHighlight }: BrainMeshProps) {
       {/* The opaque region remains visible as the surrounding cortex fades. */}
       <mesh geometry={hgGeometry} visible={showHighlight}>
         <meshStandardMaterial
+          clippingPlanes={planes}
           color="#2563eb"
           emissive="#1d4ed8"
           emissiveIntensity={0.4}

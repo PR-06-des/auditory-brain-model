@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Activity, Box, Crosshair, SlidersHorizontal } from "lucide-react";
 
 const tools = [
@@ -8,11 +7,15 @@ const tools = [
   { id: "settings", label: "Simulation settings", icon: SlidersHorizontal },
 ] as const;
 
-type ToolId = (typeof tools)[number]["id"];
+export type ToolId = (typeof tools)[number]["id"];
 
-function Toolbar() {
-  const [activeTool, setActiveTool] = useState<ToolId>("activity");
-
+function Toolbar({
+  activeTool,
+  setActiveTool,
+}: {
+  activeTool: ToolId;
+  setActiveTool: (id: ToolId) => void;
+}) {
   return (
     <aside className="col-start-1 row-start-2 row-span-2 flex flex-col items-center gap-5 border-r border-zinc-800 bg-zinc-900 py-5">
       {tools.map((tool) => {
